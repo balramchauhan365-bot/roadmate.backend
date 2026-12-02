@@ -653,6 +653,9 @@ exports.getAssignments = async (req, res) => {
         a.*,
         f.freight_id AS freight_number,
         f.status AS freight_status,
+        f.goods_type,
+        sl.city AS source_city,
+        dl.city AS destination_city,
         f.vehicle_type,
         f.required_capacity,
         f.capacity_unit,
@@ -663,6 +666,8 @@ exports.getAssignments = async (req, res) => {
         c.company_name
       FROM assignments a
       INNER JOIN freights f ON f.id = a.freight_id
+      LEFT JOIN locations sl ON sl.id = f.source_location_id
+      LEFT JOIN locations dl ON dl.id = f.destination_location_id
       INNER JOIN drivers d ON d.id = a.driver_id
       INNER JOIN users du ON du.id = d.user_id
       INNER JOIN vehicles v ON v.id = a.vehicle_id

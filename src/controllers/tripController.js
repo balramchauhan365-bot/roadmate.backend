@@ -185,12 +185,21 @@ const getAllTrips = async (req, res) => {
         t.*,
         f.freight_id AS freight_number,
         d.license_number,
+        du.first_name AS driver_first_name,
+        du.last_name AS driver_last_name,
+        du.mobile AS driver_mobile,
+        f.goods_type,
+        sl.city AS source_city,
+        dl.city AS destination_city,
         v.vehicle_number,
         v.vehicle_type
       FROM trips t
       JOIN freights f ON f.id = t.freight_id
       LEFT JOIN companies c ON c.id = f.company_id
       LEFT JOIN drivers d ON d.id = t.driver_id
+      LEFT JOIN users du ON du.id = d.user_id
+      LEFT JOIN locations sl ON sl.id = f.source_location_id
+      LEFT JOIN locations dl ON dl.id = f.destination_location_id
       LEFT JOIN vehicles v ON v.id = t.vehicle_id
       WHERE 1 = 1
     `;

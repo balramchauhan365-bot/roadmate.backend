@@ -24,6 +24,7 @@ const adminRoutes = require("./src/routes/adminRoutes");
 const locationRoutes = require("./src/routes/locationRoutes");
 const paymentRoutes = require("./src/routes/paymentRoutes");
 const notificationRoutes = require("./src/routes/notificationRoutes");
+const vendorRoutes = require("./src/routes/vendorRoutes");
 const app = express();
 
 // ==========================================
@@ -45,8 +46,33 @@ app.get("/", (req, res) => {
     res.json({
         success: true,
         message: "Roadmate API is running 🚚",
-        version: "1.0.0"
+        version: "1.1.0"
     });
+});
+
+// ==========================================
+// HEALTH + DATABASE DIAGNOSTIC
+// Open /api/v1/health in a browser to check the deployment.
+// ==========================================
+app.get("/api/v1/health", async (req, res) => {
+    const { pool } = require("./src/config/db");
+    const out = { success: true, api: "ok", version: "1.1.0", db: "unknown", paginated_query: "unknown", paginated_execute: "unknown" };
+    try {
+        await pool.query("SELECT 1");
+        out.db = "ok";
+    } catch (e) {
+        out.db = "failed: " + e.message;
+        out.success = false;
+    }
+    try {
+        await pool.query("SELECT id FROM users LIMIT ? OFFSET ?", [1, 0]);
+        out.paginated_query = "ok";
+    } catch (e) { out.paginated_query = "failed: " + e.message; }
+    try {
+        await pool.execute("SELECT id FROM users LIMIT ? OFFSET ?", [1, 0]);
+        out.paginated_execute = "ok";
+    } catch (e) { out.paginated_execute = "failed: " + e.message; }
+    res.status(out.success ? 200 : 500).json(out);
 });
 
 // ==========================================
@@ -97,6 +123,9 @@ app.use("/api/v1/payments", paymentRoutes);
 
 // Notification
 app.use("/api/v1/notifications", notificationRoutes);
+
+// Vendors / broker relationships
+app.use("/api/v1/vendors", vendorRoutes);
 
 
 // ==========================================

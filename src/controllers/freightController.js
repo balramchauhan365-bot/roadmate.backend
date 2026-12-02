@@ -53,6 +53,7 @@ const isValidDate = (value) => {
 
 const isValidNumber = (value) => {
   return (
+    value === undefined ||
     value === null ||
     value === "" ||
     (

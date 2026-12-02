@@ -10,8 +10,9 @@ async function createDriver(req, res) {
 
     try {
 
-        const {
+        let {
             user_id,
+            mobile,
             company_id,
             license_number,
             license_expiry,
@@ -23,6 +24,19 @@ async function createDriver(req, res) {
             preferred_regions
         } = req.body;
 
+
+        
+        // Allow adding a driver by mobile number
+        if (!user_id && mobile) {
+            const found = await require("../models/userModel").findDriverUserByMobile(String(mobile).trim());
+            if (!found) {
+                return res.status(404).json({
+                    success: false,
+                    message: "No driver account found with this mobile number. Ask the driver to register as DRIVER on Roadmate first."
+                });
+            }
+            user_id = found.id;
+        }
 
         // =================================================
         // REQUIRED FIELDS
@@ -1566,7 +1580,45 @@ async function deleteDriver(req, res) {
 // =====================================================
 // EXPORT
 // =====================================================
+
+// =====================================================
+// LOOKUP DRIVER ACCOUNT BY MOBILE
+// ADMIN + TRANSPORTER
+// =====================================================
+async function lookupDriverUser(req, res) {
+    try {
+        const mobile = String(req.query.mobile || "").trim();
+        if (!mobile) {
+            return res.status(400).json({ success: false, message: "mobile is required" });
+        }
+        const user = await require("../models/userModel").findDriverUserByMobile(mobile);
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "No driver account with this mobile. The driver must register first."
+            });
+        }
+        const existing = await driverModel.getDriverByUserId(user.id);
+        return res.json({
+            success: true,
+            data: {
+                user_id: user.id,
+                first_name: user.first_name,
+                last_name: user.last_name,
+                mobile: user.mobile,
+                is_active: !!user.is_active,
+                has_profile: !!existing,
+                company_name: existing ? existing.company_name : null
+            }
+        });
+    } catch (error) {
+        console.error("Lookup driver error:", error);
+        return res.status(500).json({ success: false, message: "Lookup failed" });
+    }
+}
+
 module.exports = {
+    lookupDriverUser,
 
     createDriver,
 

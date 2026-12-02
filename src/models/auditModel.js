@@ -56,6 +56,18 @@ async function createAuditLog({
     );
 }
 
+
+async function getAuditLogs(limit = 200) {
+    const [rows] = await pool.query(
+        `SELECT a.*, u.first_name AS actor_first_name, u.last_name AS actor_last_name
+         FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
+         ORDER BY a.created_at DESC LIMIT ?`,
+        [limit]
+    );
+    return rows;
+}
+
 module.exports = {
+    getAuditLogs,
     createAuditLog
 };

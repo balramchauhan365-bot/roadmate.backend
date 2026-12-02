@@ -16,7 +16,8 @@ const {
     updateAvailability,
     verifyDriver,
     updateActiveStatus,
-    deleteDriver
+    deleteDriver,
+    lookupDriverUser
 } = require("../controllers/driverController");
 
 
@@ -25,6 +26,13 @@ const {
 // =====================================================
 
 router.use(authenticateToken);
+
+// Find a registered driver account by mobile (ADMIN + TRANSPORTER)
+router.get(
+    "/lookup",
+    authorizeRoles("ADMIN", "TRANSPORTER"),
+    lookupDriverUser
+);
 
 
 // =====================================================

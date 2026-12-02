@@ -62,10 +62,7 @@ async function updateUser(req, res) {
             });
         }
 
-        const updatedUser = await userModel.updateUser(
-            id,
-            req.body
-        );
+        const updatedUser = await userModel.updateUser(id, req.body, true);
 
         res.json({
             success: true,

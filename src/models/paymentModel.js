@@ -58,7 +58,7 @@ exports.getPayments = async ({
 
     const offset = (page - 1) * limit;
 
-    const [rows] = await pool.execute(
+    const [rows] = await pool.query(
         `SELECT * FROM payments
          ${where}
          ORDER BY created_at DESC

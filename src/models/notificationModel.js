@@ -69,7 +69,7 @@ async function getUserNotifications({
         params
     );
 
-    const [rows] = await pool.execute(
+    const [rows] = await pool.query(
         `SELECT *
          FROM notifications
          ${where}

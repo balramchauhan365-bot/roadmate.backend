@@ -122,7 +122,83 @@ async function updateLastLogin(userId) {
 }
 
 
+
+// ======================================
+// USER MANAGEMENT (used by userController)
+// ======================================
+// SELECT * then drop the hash in JS, so this works with any column layout.
+const stripSecrets = (row) => {
+    if (!row) return null;
+    const { password_hash, ...safe } = row;
+    return safe;
+};
+
+async function getAllUsers() {
+    const [rows] = await pool.query("SELECT * FROM users ORDER BY created_at DESC");
+    return rows.map(stripSecrets);
+}
+
+async function findUserById(id) {
+    const [rows] = await pool.query("SELECT * FROM users WHERE id = ? LIMIT 1", [id]);
+    return stripSecrets(rows[0]);
+}
+
+// Normal users can change only these. Admin can also change the extra ones.
+const SELF_FIELDS = ["first_name", "last_name", "email"];
+const ADMIN_FIELDS = ["first_name", "last_name", "email", "mobile", "role", "is_verified", "otp_verified"];
+
+async function updateUser(id, data = {}, isAdmin = false) {
+    const allowed = isAdmin ? ADMIN_FIELDS : SELF_FIELDS;
+    const sets = [];
+    const params = [];
+    for (const key of allowed) {
+        if (data[key] !== undefined) {
+            sets.push(`${key} = ?`);
+            params.push(data[key] === "" ? null : data[key]);
+        }
+    }
+    if (sets.length) {
+        await pool.query(
+            `UPDATE users SET ${sets.join(", ")}, updated_at = NOW() WHERE id = ?`,
+            [...params, id]
+        );
+    }
+    return findUserById(id);
+}
+
+async function updateUserStatus(id, isActive) {
+    await pool.query(
+        "UPDATE users SET is_active = ?, updated_at = NOW() WHERE id = ?",
+        [isActive ? 1 : 0, id]
+    );
+    return findUserById(id);
+}
+
+async function deleteUser(id) {
+    // Soft delete: users are referenced by freight, trips and audit logs.
+    await pool.query(
+        "UPDATE users SET is_active = 0, updated_at = NOW() WHERE id = ?",
+        [id]
+    );
+}
+
+// Lookup used when a transporter adds a driver by mobile number
+async function findDriverUserByMobile(mobile) {
+    const [rows] = await pool.query(
+        `SELECT id, first_name, last_name, mobile, is_active
+         FROM users WHERE mobile = ? AND role = 'DRIVER' LIMIT 1`,
+        [mobile]
+    );
+    return rows[0] || null;
+}
+
 module.exports = {
+    getAllUsers,
+    findUserById,
+    updateUser,
+    updateUserStatus,
+    deleteUser,
+    findDriverUserByMobile,
     findUserByMobile,
     findUserByEmail,
     createUser,
