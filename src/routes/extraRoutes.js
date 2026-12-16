@@ -7,7 +7,7 @@ const { randomUUID } = require("crypto");
 const { authenticateToken, authorizeRoles } = require("../middleware/authMiddleware");
 const { generateToken, generateRefreshToken, verifyRefreshToken } = require("../config/jwt");
 const { audit } = require("../utils/events");
-const { sendPushToUser, isExpoToken, hashEndpoint, webPushEnabled } = require("../utils/push");
+const { sendPushToUser, checkReceipts, isExpoToken, hashEndpoint, webPushEnabled } = require("../utils/push");
 const userController = require("../controllers/userController");
 const assignmentController = require("../controllers/assignmentController");
 const tripController = require("../controllers/tripController");
@@ -99,7 +99,14 @@ router.post("/notifications/test-push", auth, wrap(async (req, res) => {
   const [t] = await pool.query("SELECT COUNT(*) n FROM push_tokens WHERE user_id = ?", [req.user.id]);
   const [w] = await pool.query("SELECT COUNT(*) n FROM web_push_subscriptions WHERE user_id = ?", [req.user.id]);
   const sent = await sendPushToUser(req.user.id, { title: "Roadmate test", body: "Notifications are working on this device.", data: { type: "TEST" } });
-  ok(res, { app_devices: Number(t[0].n), browser_devices: Number(w[0].n), sent });
+  // wait a few seconds, then ask Expo whether Google (FCM) accepted it
+  let receipts = null;
+  if (sent.ticket_ids && sent.ticket_ids.length) {
+    await new Promise((r) => setTimeout(r, 4000));
+    receipts = await checkReceipts(sent.ticket_ids);
+  }
+  const { ticket_ids, ...sentCounts } = sent;
+  ok(res, { app_devices: Number(t[0].n), browser_devices: Number(w[0].n), sent: sentCounts, receipts });
 }));
 
 // ---------- USERS: /users/me ----------

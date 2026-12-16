@@ -26,7 +26,7 @@ initWebPush();
 const isExpoToken = (t) => /^Expo(nent)?PushToken\[.+\]$/.test(String(t || ""));
 const hashEndpoint = (e) => crypto.createHash("sha256").update(String(e)).digest("hex");
 
-async function sendExpo(tokens, payload) {
+async function sendExpo(tokens, payload, ticketIds = []) {
   if (!tokens.length) return 0;
   const messages = tokens.map((t) => ({
     to: t.token, title: payload.title, body: payload.body, data: payload.data || {},
@@ -42,7 +42,7 @@ async function sendExpo(tokens, payload) {
       const json = await res.json().catch(() => ({}));
       const tickets = Array.isArray(json.data) ? json.data : [];
       for (let k = 0; k < tickets.length; k++) {
-        if (tickets[k].status === "ok") sent++;
+        if (tickets[k].status === "ok") { sent++; if (tickets[k].id) ticketIds.push(tickets[k].id); }
         else if (tickets[k].details && tickets[k].details.error === "DeviceNotRegistered") {
           await pool.query("DELETE FROM push_tokens WHERE token = ?", [chunk[k].to]).catch(() => {});
         } else console.warn("Expo push error:", tickets[k].message || tickets[k].details);
@@ -71,12 +71,12 @@ async function sendWeb(subs, payload) {
 }
 
 async function sendPushToUser(userId, payload) {
-  const out = { expo: 0, web: 0 };
+  const out = { expo: 0, web: 0, ticket_ids: [] };
   try {
     if (!userId) return out;
     const [tokens] = await pool.query("SELECT token FROM push_tokens WHERE user_id = ?", [userId]);
     const [subs] = await pool.query("SELECT endpoint, p256dh, auth FROM web_push_subscriptions WHERE user_id = ?", [userId]);
-    out.expo = await sendExpo(tokens.filter((t) => isExpoToken(t.token)), payload);
+    out.expo = await sendExpo(tokens.filter((t) => isExpoToken(t.token)), payload, out.ticket_ids);
     out.web = await sendWeb(subs, payload);
   } catch (e) {
     console.warn("sendPushToUser failed:", e.message);
@@ -84,4 +84,25 @@ async function sendPushToUser(userId, payload) {
   return out;
 }
 
-module.exports = { sendPushToUser, isExpoToken, hashEndpoint, webPushEnabled: () => webReady };
+// Expo tells us LATER (a few seconds) whether Google (FCM) really accepted the message.
+// A missing/wrong Firebase key shows up only here, so the test button checks it.
+async function checkReceipts(ids) {
+  try {
+    if (!ids || !ids.length) return { checked: 0, errors: [] };
+    const url = EXPO_URL.replace(/\/send$/, "/getReceipts");
+    const headers = { "Content-Type": "application/json", Accept: "application/json" };
+    if (process.env.EXPO_ACCESS_TOKEN) headers.Authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
+    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify({ ids }), signal: AbortSignal.timeout(8000) });
+    const json = await res.json().catch(() => ({}));
+    const data = json.data || {};
+    const errors = [];
+    for (const id of Object.keys(data)) {
+      if (data[id].status === "error") errors.push({ error: data[id].details?.error || "error", message: data[id].message || "" });
+    }
+    return { checked: Object.keys(data).length, errors };
+  } catch (e) {
+    return { checked: 0, errors: [], note: e.message };
+  }
+}
+
+module.exports = { checkReceipts, sendPushToUser, isExpoToken, hashEndpoint, webPushEnabled: () => webReady };
