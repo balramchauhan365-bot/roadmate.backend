@@ -7,7 +7,8 @@ const { randomUUID } = require("crypto");
 const { pool } = require("../config/db");
 const { authenticateToken, authorizeRoles } = require("../middleware/authMiddleware");
 const assignmentController = require("../controllers/assignmentController");
-const { notify, audit, syncParentFreight } = require("../utils/events");
+const { audit, syncParentFreight } = require("../utils/events");
+const N = require("../utils/notifyEvents");
 
 const router = express.Router();
 const wrap = (fn) => async (req, res) => { try { await fn(req, res); } catch (e) { console.error(req.originalUrl, e); res.status(500).json({ success: false, message: e.message }); } };
@@ -82,10 +83,11 @@ router.post("/loads/:freightId/take", authenticateToken, authorizeRoles("TRANSPO
 
   await syncParentFreight(cloneId);
   await audit(req, "VENDOR_LOAD_TAKEN", "FREIGHT", parent.id, { clone: cloneId, driver_id, vehicle_id });
-  const [d] = await pool.query("SELECT user_id FROM drivers WHERE id = ?", [driver_id]);
-  await notify(d[0]?.user_id, "ASSIGNMENT_OFFERED", { freight: freightNo, route: "" }, { type: "FREIGHT", id: cloneId });
-  const [owner] = await pool.query("SELECT owner_user_id FROM companies WHERE id = ?", [parent.company_id]);
-  await notify(owner[0]?.owner_user_id, "ASSIGNMENT_STATUS", { freight: parent.freight_id, status: "ACCEPTED_BY_TRANSPORTER" }, { type: "FREIGHT", id: parent.id });
+  const asgId = out.body?.data?.id || out.body?.assignment?.id || out.body?.id;
+  if (asgId) {
+    await N.notifyAssignment(asgId, req.user?.id);                 // driver: new load offer with all details
+    await N.notifyVendorTaken(asgId, parent.id, req.user?.id);     // broker: who took the load, with which driver/vehicle
+  }
   res.status(201).json({ success: true, message: "Load taken", data: { freight_id: cloneId, freight_number: freightNo, assignment: out.body?.data || out.body } });
 }));
 

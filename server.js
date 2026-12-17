@@ -201,4 +201,5 @@ app.listen(PORT, async () => {
 
     await testDatabaseConnection();
     try { await ensureSchema(); } catch (e) { console.warn("ensureSchema failed:", e.message); }
+    try { require("./src/utils/scheduler").start(); } catch (e) { console.warn("scheduler not started:", e.message); }
 });
