@@ -109,6 +109,18 @@ router.post("/notifications/test-push", auth, wrap(async (req, res) => {
   ok(res, { app_devices: Number(t[0].n), browser_devices: Number(w[0].n), sent: sentCounts, receipts });
 }));
 
+// Creates ONE test notification inside the app for the signed-in user (no phone push).
+// Used by notify-check.js to test Expo Go (which shows it as an in-app banner within ~25 seconds).
+router.post("/notifications/test-inapp", auth, wrap(async (req, res) => {
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO notifications (id, recipient_user_id, notification_type, title, message, reference_type, reference_id)
+     VALUES (?, ?, 'TEST', ?, ?, NULL, NULL)`,
+    [id, req.user.id, "Roadmate test", "Agar ye dikh raha hai to notification sahi chal rahi hai. " + new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })]
+  );
+  ok(res, { id });
+}));
+
 // ---------- USERS: /users/me ----------
 router.get("/users/me", auth, userController.getMyProfile);
 router.put("/users/me", auth, userController.updateMyProfile);

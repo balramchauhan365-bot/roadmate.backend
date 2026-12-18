@@ -81,12 +81,18 @@ function baseVars(c, extra = {}) {
 }
 
 // Who gets it: driver, transporter (load owner) and the broker, never the person who did the action.
-async function parties(c, actorId, { driver = true, owner = true, broker = true } = {}) {
+// Admins also hear about every change (they supervise everything). Set NOTIFY_ADMINS=off to stop that.
+async function adminIds() {
+  if (String(process.env.NOTIFY_ADMINS || "").toLowerCase() === "off") return [];
+  try { return await admins(); } catch { return []; }
+}
+async function parties(c, actorId, { driver = true, owner = true, broker = true, admin = true } = {}) {
   const ids = [];
   if (driver) ids.push(c.driver_user_id);
   if (owner) ids.push(c.owner_user_id);
   if (broker) { const b = await brokerOf(c); if (b) ids.push(b.user_id); }
-  return uniq(ids).filter((u) => u !== actorId);
+  if (admin) ids.push(...(await adminIds()));
+  return uniq(ids).filter((u) => u && u !== actorId);
 }
 
 // ---------- ASSIGNMENTS ----------
@@ -172,6 +178,7 @@ async function notifyFreightCancelled(f, actorId, reason) {
     const to = asg.map((r) => r.uid);
     to.push(f.owner_user_id);
     const b = await brokerOf(f); if (b) to.push(b.user_id);
+    to.push(...(await adminIds()));
     const vars = baseVars(f, { by: act.name, reason_line: reasonLine(reason) });
     for (const u of uniq(to).filter((x) => x !== actorId)) await notify(u, "CANCELLATION", vars, { type: "FREIGHT", id: f.freight_pk });
   } catch (e) { console.warn("notifyFreightCancelled failed:", e.message); }
