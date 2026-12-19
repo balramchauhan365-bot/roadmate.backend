@@ -6,7 +6,7 @@ const { pool } = require("../config/db");
 const { randomUUID } = require("crypto");
 const { authenticateToken, authorizeRoles } = require("../middleware/authMiddleware");
 const { generateToken, generateRefreshToken, verifyRefreshToken } = require("../config/jwt");
-const { audit } = require("../utils/events");
+const { audit, notify } = require("../utils/events");
 const { sendPushToUser, checkReceipts, isExpoToken, hashEndpoint, webPushEnabled } = require("../utils/push");
 const userController = require("../controllers/userController");
 const assignmentController = require("../controllers/assignmentController");
@@ -59,10 +59,16 @@ router.post("/auth/refresh", wrap(async (req, res) => {
 router.post("/notifications/push-token", auth, wrap(async (req, res) => {
   const { token, platform, device_name } = req.body || {};
   if (!isExpoToken(token)) return fail(res, 400, "A valid Expo push token is required");
-  await pool.query(
+  const [saved] = await pool.query(
     `INSERT INTO push_tokens (id, user_id, token, platform, device_name, last_seen_at) VALUES (?, ?, ?, ?, ?, NOW())
      ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), platform = VALUES(platform), device_name = VALUES(device_name), last_seen_at = NOW()`,
     [randomUUID(), req.user.id, token, String(platform || "").slice(0, 20) || null, String(device_name || "").slice(0, 120) || null]);
+  // A brand-new phone (first login, or login after sign-out) gets a welcome notification straight away.
+  if (saved && saved.affectedRows === 1) {
+    pool.query("SELECT first_name FROM users WHERE id = ?", [req.user.id])
+      .then(([u]) => notify(req.user.id, "LOGIN", { name: (u[0] && u[0].first_name) || "Hello" }, { type: "USER", id: req.user.id }))
+      .catch((e) => console.warn("login notification failed:", e.message));
+  }
   ok(res, { registered: true });
 }));
 router.delete("/notifications/push-token", auth, wrap(async (req, res) => {

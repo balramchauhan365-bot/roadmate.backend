@@ -32,6 +32,7 @@ const DEFAULTS = {
   VERIFICATION: ["{{entity_title}} {{status}}: {{name}}", "Your {{entity}} {{name}} was {{status}} by admin.{{reason_line}}"],
   VERIFICATION_REQUEST: ["Verify new {{entity}}", "{{summary}}"],
   DOCUMENT_UPLOADED: ["Document uploaded: {{doc}}", "{{summary}}"],
+  LOGIN: ["Login ho gaya", "{{name}}, Roadmate me aapka swagat hai. Ab is phone par sab notification aayengi."],
   CANCELLATION: ["Load cancelled: {{route}}", "{{freight}} ({{details}}) was cancelled by {{by}}.{{reason_line}}"],
   PICKUP_REMINDER: ["Pickup reminder: {{route}}", "Pickup of {{freight}} is {{when}}. Driver {{driver}}, vehicle {{vehicle}}. {{details}}."],
   DOCUMENT_EXPIRY: ["Expiry alert: {{what}}", "{{what}} {{when}} ({{date}}). Renew it to keep getting loads."],
