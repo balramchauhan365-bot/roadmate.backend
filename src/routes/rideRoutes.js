@@ -35,6 +35,21 @@ const POSTERS = roles("DRIVER", "TRANSPORTER");
 
 router.get("/vehicles", POSTERS, wrap(async (req) => (await pool.query(VEHICLES, [req.user.id, req.user.id]))[0]));
 
+// why can't a vehicle be used? one row per vehicle of this user, with plain reasons
+router.get("/vehicle-status", POSTERS, wrap(async (req) => {
+  const [rows] = await pool.query(
+    `SELECT v.vehicle_number, v.verification_status AS vs, v.is_active AS va, d.id AS did, d.verification_status AS ds, d.is_active AS da,
+       d.license_expiry < CURDATE() AS lic, v.insurance_expiry < CURDATE() AS ins, v.fitness_expiry < CURDATE() AS fit, v.permit_expiry < CURDATE() AS per
+     FROM vehicles v JOIN companies c ON c.id = v.company_id LEFT JOIN drivers d ON d.id = v.driver_id
+     WHERE c.owner_user_id = ? OR d.user_id = ?`, [req.user.id, req.user.id]);
+  return rows.map((v) => ({ vehicle_number: v.vehicle_number, problems: [
+    !v.va && "Vehicle band (inactive) hai", v.vs !== "VERIFIED" && "Vehicle admin se verify nahi hua",
+    !v.did && "Vehicle par driver assign nahi hai", v.did && !v.da && "Driver inactive hai",
+    v.did && v.ds !== "VERIFIED" && "Driver admin se verify nahi hua", !!v.lic && "Driving licence expire ho gaya",
+    !!v.ins && "Insurance expire ho gaya", !!v.fit && "Fitness expire ho gayi", !!v.per && "Permit expire ho gaya",
+  ].filter(Boolean) }));
+}));
+
 router.post("/", POSTERS, wrap(async (req) => {
   const { vehicle_id, cities, departure_at, available_kg, price_per_ton } = req.body || {};
   const route = (Array.isArray(cities) ? cities : []).map((x) => String(x).trim()).filter(Boolean);
