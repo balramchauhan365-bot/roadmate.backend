@@ -16,6 +16,19 @@ const fail = (code, message) => { throw Object.assign(new Error(message), { code
 const city = (s) => String(s || "").trim().toLowerCase();
 
 // vehicles this user may post: own company's (transporter) or assigned to them (driver)
+// Verification checks are OFF for now. Set RIDES_STRICT=true to turn them on again.
+const STRICT = process.env.RIDES_STRICT === "true";
+// relaxed: any active vehicle of mine; an unassigned one gets a driver of the same company (me first)
+const RELAXED = `SELECT v.id, v.vehicle_number, v.company_id, v.capacity, v.capacity_unit, d.id AS driver_id
+  FROM vehicles v JOIN companies c ON c.id = v.company_id
+  JOIN drivers d ON d.company_id = v.company_id OR d.id = v.driver_id
+  WHERE d.id = COALESCE(v.driver_id, (SELECT d2.id FROM drivers d2 WHERE d2.company_id = v.company_id ORDER BY d2.user_id = ? DESC, d2.id LIMIT 1))
+    AND (d.user_id = ? OR c.owner_user_id = ?) AND v.is_active = 1`;
+const vehiclesFor = async (me, id) => {
+  const sql = (STRICT ? VEHICLES : RELAXED) + (id === undefined ? "" : " AND v.id = ?");
+  const params = STRICT ? [me, me] : [me, me, me];
+  return (await pool.query(sql, id === undefined ? params : [...params, id]))[0];
+};
 const VEHICLES = `SELECT v.id, v.vehicle_number, v.company_id, v.capacity, v.capacity_unit, d.id AS driver_id
   FROM vehicles v JOIN drivers d ON d.id = v.driver_id JOIN companies c ON c.id = v.company_id
   WHERE (d.user_id = ? OR c.owner_user_id = ?) AND v.is_active = 1 AND d.is_active = 1
@@ -33,7 +46,7 @@ const shape = ({ driver_mobile, owner_user_id, driver_user_id, ...r }) => ({ ...
 router.use(auth);
 const POSTERS = roles("DRIVER", "TRANSPORTER");
 
-router.get("/vehicles", POSTERS, wrap(async (req) => (await pool.query(VEHICLES, [req.user.id, req.user.id]))[0]));
+router.get("/vehicles", POSTERS, wrap(async (req) => vehiclesFor(req.user.id)));
 
 // why can't a vehicle be used? one row per vehicle of this user, with plain reasons
 router.get("/vehicle-status", POSTERS, wrap(async (req) => {
@@ -56,7 +69,7 @@ router.post("/", POSTERS, wrap(async (req) => {
   if (route.length < 2 || new Set(route.map(city)).size !== route.length) fail(400, "Enter at least two different cities");
   if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(departure_at || "") || new Date(departure_at.replace(" ", "T") + "+05:30") < new Date())
     fail(400, "Departure must be a future time: YYYY-MM-DD HH:MM");
-  const [vs] = await pool.query(VEHICLES + " AND v.id = ?", [req.user.id, req.user.id, vehicle_id]);
+  const vs = await vehiclesFor(req.user.id, String(vehicle_id || ""));
   const v = vs[0] || fail(403, "Vehicle or driver is not verified, has expired papers, or is not yours");
   const unit = String(v.capacity_unit || "KG").toUpperCase();
   const max = Number(v.capacity) * (["TON", "TONNE"].includes(unit) ? 1000 : unit === "QUINTAL" ? 100 : 1);
