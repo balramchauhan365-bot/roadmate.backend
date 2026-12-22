@@ -1,0 +1,46 @@
+// Run against a started server: node tests/api.rides.mjs (uses DB_* from env)
+import mysql from "mysql2/promise";
+const API = process.env.API || "http://localhost:5000/api/v1";
+const db = await mysql.createPool({ host: process.env.DB_HOST, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME });
+let bad = 0;
+const check = (name, ok, info) => { console.log(ok ? "PASS" : "FAIL", name, ok ? "" : JSON.stringify(info)); if (!ok) bad++; };
+async function call(path, token, body) {
+  const r = await fetch(API + path, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", ...(token && { Authorization: "Bearer " + token }) }, body: body && JSON.stringify(body) });
+  return { code: r.status, ...(await r.json()) };
+}
+const n = String(Date.now()).slice(-7);
+const user = async (role, p) => call("/auth/register", null, { first_name: role, mobile: p + n + "01", password: "Test@12345", role });
+const t = await user("TRANSPORTER", "9"), d = await user("DRIVER", "8"), b = await user("BROKER", "7");
+check("register 3 roles", t.token && d.token && b.token, [t, d, b]);
+const id = (p) => p + n;
+await db.query("INSERT INTO companies (id, owner_user_id, company_name, company_type) VALUES (?,?,'Test Co','TRANSPORTER')", [id("c"), t.user.id]);
+await db.query("INSERT INTO drivers (id, user_id, company_id, license_number, license_expiry, verification_status) VALUES (?,?,?,?,'2030-01-01','VERIFIED')", [id("d"), d.user.id, id("c"), id("L")]);
+await db.query("INSERT INTO vehicles (id, company_id, driver_id, vehicle_number, vehicle_type, capacity, capacity_unit, verification_status) VALUES (?,?,?,?,'TRUCK',10,'TON','VERIFIED')", [id("v"), id("c"), id("d"), id("RJ")]);
+const ride = { vehicle_id: id("v"), cities: ["Jaipur", "Gurugram", "Delhi"], departure_at: "2030-01-10 18:00", available_kg: 5000, price_per_ton: 1000 };
+check("driver sees vehicle", (await call("/rides/vehicles", d.token)).data?.length === 1);
+check("over capacity rejected", (await call("/rides", d.token, { ...ride, available_kg: 20000 })).code === 400);
+const p = await call("/rides", d.token, ride); check("post ride", p.code === 200, p);
+check("duplicate ride rejected", (await call("/rides", d.token, ride)).code === 409);
+const find = async (q) => (await call("/rides/search?" + q, b.token)).data.filter((r) => r.id === p.data.id);
+check("search mid-route city", (await find("from=jaipur&to=gurugram&kg=1000")).length === 1);
+check("reverse direction hidden", (await find("from=delhi&to=jaipur")).length === 0);
+const req = (kg) => call(`/rides/${p.data.id}/book`, b.token, { pickup_city: "Jaipur", drop_city: "Delhi", weight_kg: kg, goods_type: "Marble" });
+const one = await req(3000), two = await req(3000);
+check("book, amount correct", one.data?.amount === 3000 && two.code === 200, one);
+const act = (bk, a, tk = d.token) => call(`/rides/bookings/${bk.data.id}/${a}`, tk, {});
+check("booker cannot accept own", (await act(one, "accept", b.token)).code === 403);
+const both = await Promise.all([act(one, "accept"), act(two, "accept")]);
+check("no overbooking when accepted together", both.map((x) => x.code).sort().join() === "200,409", both);
+const won = both[0].code === 200 ? one : two;
+const mine = (await call("/rides/bookings", b.token)).data.find((x) => x.id === won.data.id);
+check("phone shown after accept", !!mine.phone, mine);
+const go = (a) => call(`/rides/${p.data.id}/${a}`, d.token, {});
+check("start ride", (await go("depart")).code === 200);
+check("complete blocked before delivery", (await go("complete")).code === 409);
+check("pickup", (await act(won, "pickup")).code === 200);
+check("deliver", (await act(won, "deliver")).code === 200);
+check("complete ride", (await go("complete")).code === 200);
+const p2 = await call("/rides", d.token, { ...ride, departure_at: "2030-02-10 18:00" });
+check("cancel ride", (await call(`/rides/${p2.data.id}/cancel`, d.token, {})).code === 200);
+check("booker got alerts", (await call("/notifications", b.token)).data?.some((x) => x.notification_type === "RIDE_UPDATE"));
+await db.end(); console.log(bad ? bad + " FAILED" : "ALL PASSED"); process.exit(bad ? 1 : 0);

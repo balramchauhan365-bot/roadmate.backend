@@ -411,6 +411,16 @@ exports.createAssignment = async (req, res) => {
       );
     }
 
+    const [rideClash] = await connection.execute(
+      `SELECT r.id FROM rides r JOIN ride_bookings b ON b.ride_id = r.id
+       WHERE r.vehicle_id = ? AND r.status IN ('OPEN','DEPARTED') AND b.status IN ('ACCEPTED','PICKED_UP')
+         AND ABS(TIMESTAMPDIFF(HOUR, r.departure_at, COALESCE(?, NOW()))) < 24 LIMIT 1`,
+      [vehicle_id, freight.pickup_start || null]);
+    if (rideClash.length) {
+      await connection.rollback();
+      return sendError(res, 409, "Vehicle already has shared-space bookings around this time");
+    }
+
     if (vehicle.vehicle_type !== freight.vehicle_type) {
       await connection.rollback();
 

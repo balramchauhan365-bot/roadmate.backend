@@ -8,6 +8,7 @@ const { sendPushToUser } = require("./push");
 // Admin can still edit any of these from the Notification templates screen: an edited text is never overwritten.
 // ---------------------------------------------------------------------------
 const DEFAULTS = {
+  RIDE_UPDATE: ["{{title}}", "{{text}}"],
   FREIGHT_MATCH: ["New load: {{route}}", "{{freight}} from {{company}}. {{details}}. Open Loads to request it."],
   VENDOR_LOAD: ["New broker load: {{route}}", "{{company}} posted {{freight}}. {{details}}. Open Vendor loads to take it."],
   VENDOR_LOAD_TAKEN: ["Your load was taken: {{route}}", "{{company}} took {{freight}} ({{details}}) with driver {{driver}} and vehicle {{vehicle}}."],

@@ -151,6 +151,8 @@ app.use("/api/v1/payments", paymentRoutes);
 // Notification
 app.use("/api/v1/notifications", notificationRoutes);
 
+app.use("/api/v1/rides", require("./src/routes/rideRoutes"));
+
 // Vendors / broker relationships
 app.use("/api/v1/vendors", vendorRoutes);
 
