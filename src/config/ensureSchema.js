@@ -57,6 +57,16 @@ async function ensureSchema() {
       }
     }
   }
+  // allow the new USER role on older databases where users.role is an ENUM
+  try {
+    const [[col]] = await pool.query("SELECT column_type AS t FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'role'");
+    console.log("users.role type:", col && String(col.t));
+    if (col && /^enum/i.test(String(col.t))) {
+      await pool.query("ALTER TABLE users MODIFY COLUMN role VARCHAR(20) NOT NULL");
+      console.log("users.role changed to VARCHAR(20)");
+    }
+  } catch (e) { console.warn("users.role fix:", e.message); }
+
   if (created || added) console.log(`✅ Schema check: ${created} table(s) created, ${added} column(s) added`);
   else console.log("✅ Schema check: up to date");
 }
