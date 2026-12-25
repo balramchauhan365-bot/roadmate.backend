@@ -51,7 +51,7 @@ async function register(req, res) {
         // ======================================
         const allowedRoles = [
             "TRANSPORTER",
-            "BROKER",
+            "BROKER", "USER",
             "DRIVER"
         ];
 

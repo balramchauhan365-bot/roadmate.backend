@@ -95,7 +95,7 @@ router.get("/search", wrap(async (req) => {
   });
 }));
 
-router.post("/:id/book", roles("TRANSPORTER", "BROKER"), wrap(async (req) => {
+router.post("/:id/book", roles("TRANSPORTER", "BROKER", "USER"), wrap(async (req) => {
   const { pickup_city, drop_city, weight_kg, goods_type } = req.body || {};
   const [rs] = await pool.query(`${RIDE} WHERE r.id = ? AND r.status = 'OPEN'`, [req.params.id]);
   const r = rs[0] || fail(404, "This ride is no longer open");

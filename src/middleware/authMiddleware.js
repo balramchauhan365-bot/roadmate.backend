@@ -18,6 +18,8 @@ async function activeUser(id) {
 // AUTHENTICATE TOKEN
 // =====================================================
 
+const USER_ALLOWED = /^\/api\/v1\/(requirements|notifications|users\/me|rides\/(search|bookings|[^/]+\/book))(\/|$)/i;
+
 async function authenticateToken(req, res, next) {
 
     try {
@@ -79,6 +81,9 @@ async function authenticateToken(req, res, next) {
         }
         decoded.role = live.role;
         req.user = decoded;
+        if (decoded.role === "USER" && !USER_ALLOWED.test(req.originalUrl.split("?")[0])) {
+            return res.status(403).json({ success: false, message: "You do not have permission to access this resource" });
+        }
 
         next();
 
